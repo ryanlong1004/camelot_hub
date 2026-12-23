@@ -14,7 +14,8 @@
     "@fullcalendar/core": "^6.1.22",
     "@fullcalendar/daygrid": "^6.1.22",
     "@fullcalendar/list": "^6.1.22",
-    "date-fns": "^4.4.0"
+    "date-fns": "^4.4.0",
+    "lucide": "^1.95.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

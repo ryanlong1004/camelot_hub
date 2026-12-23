@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 test.beforeEach(async ({ page }) => {
+  await page.route("https://api.weather.gov/**", route => route.abort());
   await page.clock.setFixedTime(new Date(2026, 0, 30, 12));
   await page.goto("/");
 });
