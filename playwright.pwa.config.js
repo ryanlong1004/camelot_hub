@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests",
   testMatch: "pwa.spec.js",
-  use: { baseURL: "http://127.0.0.1:4180" },
+  use: { baseURL: `http://127.0.0.1:4180${process.env.VITE_BASE_PATH || "/"}` },
   projects: [
     {
       name: "mobile-chromium",

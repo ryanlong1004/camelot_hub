@@ -36,3 +36,20 @@ To test the production PWA, install browsers with `npx playwright install chromi
 - Employee records and bonus guidelines are editable examples; they are not connected to payroll or other live systems. Restaurant performance tracking is a placeholder.
 
 A real shared deployment needs server-side authentication and authorization, protected storage and backups, individual accounts, and a background reminder service with an email provider before any real employee information is entered.
+
+## GitHub Actions and Pages
+
+The workflow in `.github/workflows/ci.yml` runs mobile and desktop workflows plus production PWA tests in Chromium and WebKit. Pull requests only run tests. Successful builds on `main` (including manual workflow runs) deploy the tested build to GitHub Pages.
+
+In the repository's **Settings > Pages**, choose **GitHub Actions** as the build source. Once the workflow files are pushed and deployment succeeds, the expected demo address is `https://ryanlong1004.github.io/camelot_hub/`.
+
+This is a **public sample-data demo**, not a secure restaurant deployment. Do not enter real employee information. No backend, authentication, shared records, or email delivery is provided.
+
+To test the Pages path locally:
+
+```sh
+VITE_BASE_PATH=/camelot_hub/ npm run test:pwa
+VITE_BASE_PATH=/camelot_hub/ npm run preview
+```
+
+The PWA test command builds the app before testing it. Open the preview address with `/camelot_hub/` appended. Other hosts serving at the root can use the default build without `VITE_BASE_PATH`.

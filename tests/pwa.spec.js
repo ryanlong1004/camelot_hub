@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("manifest has installable app metadata and mobile icons", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   const manifestUrl = await page.locator('link[rel="manifest"]').getAttribute("href");
   expect(manifestUrl).toBeTruthy();
   const response = await page.request.get(manifestUrl);
@@ -9,6 +9,7 @@ test("manifest has installable app metadata and mobile icons", async ({ page }) 
   const manifest = await response.json();
   expect(manifest.name).toBe("Camelot Management Hub");
   expect(manifest.display).toBe("standalone");
+  expect(new URL(manifest.start_url, response.url()).pathname).toBe(new URL("./", page.url()).pathname);
   for (const size of ["192x192", "512x512"]) {
     const icon = manifest.icons.find(item => item.sizes === size && item.purpose === "any");
     expect(icon).toBeTruthy();
@@ -20,16 +21,18 @@ test("manifest has installable app metadata and mobile icons", async ({ page }) 
 });
 
 test("app shell and local changes remain available offline without caching API responses", async ({ page, context }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(scope).toBe(new URL("./", page.url()).href);
   await page.getByRole("button", { name: /New task/ }).click();
   await page.getByLabel("Task", { exact: true }).fill("Offline sample task");
   await page.getByLabel("Assigned to").fill("Jamie Rivera");
   await page.getByRole("button", { name: "Add task" }).click();
-  await page.evaluate(() => fetch("/api/example-record"));
-  const apiCached = await page.evaluate(async () => Boolean(await caches.match("/api/example-record")));
+  await page.evaluate(() => fetch("./api/example-record"));
+  const apiCached = await page.evaluate(async () => Boolean(await caches.match(new URL("./api/example-record", location.href).href)));
   expect(apiCached).toBeFalsy();
 
   await context.setOffline(true);
