@@ -4,6 +4,8 @@ import { Calendar } from "@fullcalendar/core";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import listPlugin from "@fullcalendar/list";
 import { addDays as addCalendarDays, addMonths, differenceInCalendarDays, getDaysInMonth } from "date-fns";
+import { fetchWeather, WEATHER_LOCATION } from "./weather.js";
+import { createElement, Sun, Moon, Cloud, CloudSun, CloudMoon, CloudRain, CloudSnow, CloudLightning, CloudFog, Wind, CircleHelp, RefreshCw } from "lucide";
 
 const STORAGE_KEY = "camelot-hub-prototype-v1";
 const departments = ["Management", "Kitchen", "Servers", "Bartenders", "Bussers", "Food runners", "Inn", "All staff"];
@@ -97,12 +99,23 @@ let taskStatus = "Active";
 let taskSearch = "";
 let toastTimer;
 let calendar;
+let weather = { status: "idle", data: null, fetchedAt: null, attemptedAt: null };
+let weatherLoading = false;
+let selectedWeather = null;
 const mobileViewport = window.matchMedia("(max-width: 650px)");
 const content = document.querySelector("#content");
 const modal = document.querySelector("#modal");
 const modalContent = document.querySelector("#modal-content");
 function updateNetworkStatus() {
   document.querySelector("#network-status").hidden = navigator.onLine;
+  if (!navigator.onLine) {
+    weather.status = "offline";
+    updateWeatherPanel();
+  } else if (weather.status === "offline") {
+    weather.status = weather.data ? "ready" : "error";
+    updateWeatherPanel();
+    loadWeather();
+  }
 }
 window.addEventListener("online", updateNetworkStatus);
 window.addEventListener("offline", updateNetworkStatus);
@@ -154,6 +167,111 @@ function eventRow(event) {
 function heading(kicker, title, description, button = "") {
   return `<div class="page-heading"><div class="heading-copy"><div class="eyebrow">${e(kicker)}</div><h1>${e(title)}</h1><p>${e(description)}</p></div>${button}</div>`;
 }
+function weatherTime(value) {
+  return new Date(value).toLocaleString("en-US", {
+    timeZone: WEATHER_LOCATION.timeZone, month: "short", day: "numeric",
+    hour: "numeric", minute: "2-digit", timeZoneName: "short"
+  });
+}
+function weatherTemperature(value) {
+  return value === null ? "Unavailable" : `${value}°F`;
+}
+function weatherIcon(conditions, isDaytime) {
+  const text = conditions.toLowerCase();
+  let icon = CircleHelp;
+  if (/thunder|storm/.test(text)) icon = CloudLightning;
+  else if (/snow|sleet|ice|freez/.test(text)) icon = CloudSnow;
+  else if (/rain|shower|drizzle/.test(text)) icon = CloudRain;
+  else if (/fog|mist|haze/.test(text)) icon = CloudFog;
+  else if (/partly|mostly sunny|mostly clear/.test(text)) icon = isDaytime ? CloudSun : CloudMoon;
+  else if (/cloud|overcast/.test(text)) icon = Cloud;
+  else if (/clear|sunny/.test(text)) icon = isDaytime === true ? Sun : isDaytime === false ? Moon : CircleHelp;
+  else if (/wind/.test(text)) icon = Wind;
+  return createElement(icon, { "aria-hidden": "true", width: 28, height: 28 }).outerHTML;
+}
+function weatherDetails(key) {
+  const { current, forecast } = weather.data || {};
+  if (key === "current" && current) return `<strong>Current conditions · ${e(current.conditions)}</strong><p>Observed ${e(weatherTime(current.observedAt))}<br>Station: ${e(current.station)}</p><p>Last fetched ${e(weatherTime(weather.fetchedAt))}</p>`;
+  const day = forecast?.days.find(item => item.date === key);
+  if (!day) return "";
+  return `<strong>${e(dateLabel(day.date, { weekday: "long", month: "short", day: "numeric" }))} · High ${e(weatherTemperature(day.high))} · Low ${e(weatherTemperature(day.low))}</strong>
+    ${day.periods.map(period => `<p><strong>${e(period.label)}:</strong> ${e(period.details)}<br>Wind ${e(period.wind)} · Precipitation ${e(period.precipitation)}</p>`).join("")}
+    <p>Forecast issued ${e(weatherTime(forecast.issuedAt))}</p>`;
+}
+function showWeatherDetails(key = selectedWeather) {
+  const details = document.querySelector("#weather-details");
+  if (!details) return;
+  const text = weatherDetails(key);
+  details.hidden = !text;
+  details.innerHTML = text;
+  document.querySelectorAll("[data-weather-detail]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.weatherDetail === selectedWeather));
+    button.setAttribute("aria-expanded", String(button.dataset.weatherDetail === key && Boolean(text)));
+  });
+}
+function weatherPanel() {
+  const offline = !navigator.onLine || weather.status === "offline";
+  const failed = weather.status === "error";
+  const loading = weather.status === "loading" || weather.status === "idle";
+  const { current, forecast, currentError, forecastError } = weather.data || {};
+  const observationStale = current && Date.now() - Date.parse(current.observedAt) > 90 * 60000;
+  const forecastStale = forecast && Date.now() - Date.parse(forecast.issuedAt) > 12 * 3600000;
+  let status = loading ? "Loading weather…" : "";
+  if (offline) status = weather.data ? "Offline. Showing previously fetched weather; it may be stale." : "Offline. Connect to load weather.";
+  else if (failed) status = weather.data ? "Weather refresh failed. Showing previously fetched weather; it may be stale." : "Weather unavailable. Please try again.";
+  const retryDelay = weather.attemptedAt && Date.now() - weather.attemptedAt < 60000;
+  return `<section class="panel weather-panel" aria-labelledby="weather-title">
+    <div class="panel-header"><div><h2 id="weather-title">Weather at Camelot</h2><p>${e(WEATHER_LOCATION.name)} · ZIP ${e(WEATHER_LOCATION.zip)}</p></div>
+    <button class="button small weather-refresh" data-action="refresh-weather" aria-label="Refresh weather" title="${retryDelay ? "Refresh is available one minute after the last attempt" : "Refresh weather"}"${loading || offline || retryDelay ? " disabled" : ""}>${createElement(RefreshCw, { "aria-hidden": "true", width: 16, height: 16 }).outerHTML}</button></div>
+    <p class="weather-status" role="status">${e(status)}</p>
+    ${current ? `<button class="weather-current" data-action="select-weather" data-weather-detail="current" aria-controls="weather-details" aria-expanded="${selectedWeather === "current"}" aria-pressed="${selectedWeather === "current"}" aria-label="Current weather details"><strong>${e(weatherTemperature(current.temperature))}</strong>${weatherIcon(current.conditions, current.isDaytime)}<span><small>Now</small>${e(current.conditions)}</span></button>
+      <p class="weather-meta">${observationStale ? "<strong>Stale observation.</strong> " : ""}Observed ${e(weatherTime(current.observedAt))}</p>`
+      : currentError ? '<p class="weather-status">Current conditions unavailable.</p>' : ""}
+    ${forecast ? `<h3 class="weather-forecast-title">7-day forecast</h3>
+      ${forecastStale || offline || failed || !current || forecast.days.length < 7 ? `<p class="weather-meta">${forecastStale ? "<strong>Stale forecast.</strong> " : ""}Issued ${e(weatherTime(forecast.issuedAt))}${forecast.days.length < 7 ? `<br>Only ${forecast.days.length} days supplied by the weather service.` : ""}</p>` : ""}
+      <ul class="weather-forecast" aria-label="7-day forecast">${forecast.days.map(day => `<li><button data-action="select-weather" data-weather-detail="${e(day.date)}" aria-controls="weather-details" aria-expanded="${selectedWeather === day.date}" aria-pressed="${selectedWeather === day.date}" aria-label="${e(dateLabel(day.date, { weekday: "long", month: "short", day: "numeric" }))}: ${e(day.conditions)}, high ${e(weatherTemperature(day.high))}, low ${e(weatherTemperature(day.low))}"><strong>${e(dateLabel(day.date, { weekday: "short" }))}</strong>${weatherIcon(day.conditions, day.isDaytime)}<small>${day.high === null ? "—" : e(day.high)}° / ${day.low === null ? "—" : e(day.low)}°</small></button></li>`).join("")}</ul>`
+      : forecastError ? '<p class="weather-status">Forecast unavailable.</p>' : ""}
+    <div id="weather-details" class="weather-details" role="region" aria-label="Weather details"${weatherDetails(selectedWeather) ? "" : " hidden"}>${weatherDetails(selectedWeather)}</div>
+    <div class="weather-footer"><span>Hover or tap for details</span><a class="text-link weather-source" href="https://www.weather.gov/" target="_blank" rel="noopener noreferrer" aria-label="Weather data: National Weather Service">NWS ↗</a></div>
+  </section>`;
+}
+function updateWeatherPanel() {
+  const panel = document.querySelector(".weather-panel");
+  if (panel) {
+    const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.weatherDetail || document.activeElement.dataset.action : null;
+    const scrollLeft = panel.querySelector(".weather-forecast")?.scrollLeft || 0;
+    panel.outerHTML = weatherPanel();
+    document.querySelector(".weather-forecast")?.scrollTo({ left: scrollLeft });
+    if (focused) [...document.querySelectorAll(".weather-panel button")].find(button => button.dataset.weatherDetail === focused || button.dataset.action === focused)?.focus();
+  }
+}
+async function loadWeather() {
+  if (weatherLoading) return;
+  if (!navigator.onLine) {
+    weather.status = "offline";
+    updateWeatherPanel();
+    return;
+  }
+  if (weather.attemptedAt && Date.now() - weather.attemptedAt < 60000) return;
+  weatherLoading = true;
+  weather.status = "loading";
+  weather.attemptedAt = Date.now();
+  updateWeatherPanel();
+  try {
+    const data = await fetchWeather();
+    weather.data = data;
+    weather.fetchedAt = new Date().toISOString();
+    weather.status = navigator.onLine ? "ready" : "offline";
+    if (data.currentError) console.error("Current weather unavailable:", data.currentError);
+    if (data.forecastError) console.error("Weather forecast unavailable:", data.forecastError);
+  } catch (error) {
+    console.error("Could not load weather:", error);
+    weather.status = navigator.onLine ? "error" : "offline";
+  } finally {
+    weatherLoading = false;
+    updateWeatherPanel();
+  }
+}
 function overview() {
   const tasks = visibleTasks();
   const open = tasks.filter(task => task.status === "Open");
@@ -172,7 +290,7 @@ function overview() {
     </div>
     <div class="dashboard-grid"><div class="stack"><section class="panel"><div class="panel-header"><div><h2>Tasks that need attention</h2><p>A little progress goes a long way.</p></div><a class="text-link" href="#tasks">View all tasks →</a></div>${shown.length ? shown.map(taskRow).join("") : '<div class="empty">All caught up. There are no open tasks.</div>'}</section>
     ${role !== "staff" ? `<section class="panel"><div class="panel-header"><div><h2>Quick actions</h2><p>Keep everything moving along.</p></div></div><div class="quick-actions"><button class="button" data-action="new-task">＋ Add a task</button><button class="button" data-action="new-event">＋ Add an event</button><a class="button" href="#calendar">▦ View calendar</a></div></section>` : ""}</div>
-    <div class="stack">${role !== "staff" ? `<section class="panel"><div class="panel-header"><div><h2>Coming up</h2><p>A look at the next 30 days.</p></div><a class="text-link" href="#calendar">View calendar →</a></div>${upcoming.length ? upcoming.slice(0, 4).map(eventRow).join("") : '<div class="empty">Nothing on the calendar in the next 30 days.</div>'}</section>
+    <div class="stack">${weatherPanel()}${role !== "staff" ? `<section class="panel"><div class="panel-header"><div><h2>Coming up</h2><p>A look at the next 30 days.</p></div><a class="text-link" href="#calendar">View calendar →</a></div>${upcoming.length ? upcoming.slice(0, 4).map(eventRow).join("") : '<div class="empty">Nothing on the calendar in the next 30 days.</div>'}</section>
     <section class="panel reminder-panel"><div class="reminder-content"><span class="reminder-icon">✦</span><div><strong>A friendly reminder</strong><p>${reminders.length ? `${reminders.length} calendar ${reminders.length === 1 ? "event is" : "events are"} within the selected reminder window. ${e(reminders[0].title)} is ${reminders[0].occurrence === today() ? "today" : `on ${e(dateLabel(reminders[0].occurrence))}`}.` : "There are no calendar reminders due right now."} Reminders appear here while using this prototype; email is not connected.</p></div></div></section>` : `<section class="panel reminder-panel"><div class="reminder-content"><span class="reminder-icon">✦</span><div><strong>Thanks for helping out.</strong><p>Mark an assigned task complete when it's done. A manager can then verify it.</p></div></div></section>`}</div></div>`;
 }
 function options(values, selected) {
@@ -218,6 +336,7 @@ function render() {
     link.classList.toggle("hidden", (link.dataset.page === "records" && role !== "owner") || (link.dataset.page === "calendar" && role === "staff"));
   });
   content.innerHTML = { overview, calendar: calendarPage, tasks: tasksPage, records: recordsPage }[page]();
+  if (page === "overview" && (weather.status === "idle" || (weather.attemptedAt && Date.now() - weather.attemptedAt >= 15 * 60000))) loadWeather();
   if (page === "calendar") {
     const isMobile = mobileViewport.matches;
     calendar = new Calendar(document.querySelector("#calendar"), {
@@ -292,6 +411,11 @@ document.addEventListener("click", event => {
   if (!button) return;
   const action = button.dataset.action;
   if (action === "close-modal") modal.close();
+  else if (action === "refresh-weather") loadWeather();
+  else if (action === "select-weather") {
+    selectedWeather = selectedWeather === button.dataset.weatherDetail ? null : button.dataset.weatherDetail;
+    showWeatherDetails();
+  }
   else if (action === "new-task" && role !== "staff") taskForm();
   else if (action === "new-event" && role !== "staff") eventForm();
   else if (action === "new-employee" && role === "owner") employeeForm();
@@ -373,7 +497,36 @@ content.addEventListener("input", event => {
   search.focus();
   search.setSelectionRange(position, position);
 });
+content.addEventListener("pointerover", event => {
+  if (event.pointerType !== "mouse") return;
+  const button = event.target.closest("[data-weather-detail]");
+  if (button) showWeatherDetails(button.dataset.weatherDetail);
+});
+content.addEventListener("pointerout", event => {
+  if (event.pointerType !== "mouse") return;
+  const button = event.target.closest("[data-weather-detail]");
+  if (button && !button.contains(event.relatedTarget)) showWeatherDetails();
+});
+content.addEventListener("focusin", event => {
+  const button = event.target.closest("[data-weather-detail]");
+  if (button) showWeatherDetails(button.dataset.weatherDetail);
+});
+content.addEventListener("focusout", event => {
+  if (event.target.closest("[data-weather-detail]")) showWeatherDetails();
+});
+content.addEventListener("keydown", event => {
+  if (event.key === "Escape" && event.target.closest(".weather-panel")) {
+    selectedWeather = null;
+    showWeatherDetails();
+  }
+});
 window.addEventListener("hashchange", render);
+setInterval(() => {
+  if (currentPage() === "overview" && !document.hidden) {
+    if (!weather.attemptedAt || Date.now() - weather.attemptedAt >= 15 * 60000) loadWeather();
+    else updateWeatherPanel();
+  }
+}, 60000);
 mobileViewport.addEventListener("change", () => {
   if (currentPage() === "calendar") render();
 });

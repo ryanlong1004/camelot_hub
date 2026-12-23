@@ -37,6 +37,20 @@ To test the production PWA, install browsers with `npx playwright install chromi
 
 A real shared deployment needs server-side authentication and authorization, protected storage and backups, individual accounts, and a background reminder service with an email provider before any real employee information is entered.
 
+## Weather (issue #1)
+
+The Overview shows current observations and a seven-day forecast from the [National Weather Service API](https://www.weather.gov/documentation/services-web-api). NWS data is free to use for any lawful purpose without an API key, including commercial use. Attribution links to NWS; no endorsement is implied. Rate limits are unpublished, and timely delivery is not guaranteed.
+
+ZIP 18411 is fixed to Clarks Summit, PA at 41.4878, -75.7057, verified using [Zippopotam.us](https://api.zippopotam.us/us/18411). This is the ZIP location, not the restaurant's exact coordinates. The API discovers the local forecast grid and nearest observation station; no device geolocation or employee information is sent. Browsers send their normal User-Agent; no private API key is needed.
+
+Temperatures are shown in Fahrenheit; timestamps use Eastern time. Daily forecasts combine the NWS daytime high and nighttime low for each local date, starting with the first available period, up to seven dates. If today's daytime period has ended, its high is unavailable rather than invented. Missing fields and partial service failures are displayed explicitly.
+
+Weather refreshes when Overview is active and visible, at most every 15 minutes, and can be refreshed manually after a one-minute cooldown. HTTP caching follows the provider's response headers. Observation timestamps older than 90 minutes and forecast issue times older than 12 hours are labelled stale. Refresh failures and offline states label previously fetched data as potentially stale.
+
+Weather is retained only in memory while the app is open, not in local storage or the PWA cache. An offline reopening cannot retrieve weather and explains that a connection is needed. There are no weather alerts or guarantees suitable for safety-critical decisions. Weather tests use mocked responses, not the live service.
+
+The compact card uses Lucide icons and a horizontally scrollable seven-day strip. Hover or focus a day to preview its detailed forecast, wind, and precipitation; tap or click to keep those details open, and select it again to collapse them. The current-conditions tile reveals station information. Escape dismisses the details. Missing high/low temperatures use a dash in the strip and are explicitly labelled unavailable in accessible text and details.
+
 ## GitHub Actions and Pages
 
 The workflow in `.github/workflows/ci.yml` runs mobile and desktop workflows plus production PWA tests in Chromium and WebKit. Pull requests only run tests. Successful builds on `main` (including manual workflow runs) deploy the tested build to GitHub Pages.

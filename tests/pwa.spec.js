@@ -1,5 +1,18 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (new URL(url, location.href).origin === "https://api.weather.gov") {
+        return Promise.reject(new TypeError("Weather is disabled in the offline app-shell test."));
+      }
+      return originalFetch(input, init);
+    };
+  });
+});
+
 test("manifest has installable app metadata and mobile icons", async ({ page }) => {
   await page.goto("./");
   const manifestUrl = await page.locator('link[rel="manifest"]').getAttribute("href");
@@ -36,11 +49,11 @@ test("app shell and local changes remain available offline without caching API r
   expect(apiCached).toBeFalsy();
 
   await context.setOffline(true);
-  await expect(page.getByRole("status").filter({ hasText: "Offline." })).toBeVisible();
+  await expect(page.locator("#network-status")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "A little more organized." })).toBeVisible();
   await page.getByRole("link", { name: /Task list/ }).click();
   await expect(page.getByText("Offline sample task")).toBeVisible();
   await context.setOffline(false);
-  await expect(page.getByRole("status").filter({ hasText: "Offline." })).toBeHidden();
+  await expect(page.locator("#network-status")).toBeHidden();
 });
