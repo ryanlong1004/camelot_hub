@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183c35">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Camelot Management Hub</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="#overview" aria-label="Camelot Management Hub home">
+        <span class="brand-mark">C<span>✦</span></span>
+        <span><strong>CAMELOT</strong><small>MANAGEMENT HUB</small></span>
+      </a>
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav class="navigation" aria-label="Main navigation">
+        <a href="#overview" data-page="overview"><span>◫</span> Overview</a>
+        <a href="#calendar" data-page="calendar"><span>▦</span> Calendar</a>
+        <a href="#tasks" data-page="tasks"><span>☑</span> Task list</a>
+        <a href="#records" data-page="records" class="owner-only"><span>▤</span> People & records <span class="lock">♢</span></a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-note"><span class="note-icon">✦</span><div><strong>A little more peace of mind.</strong><p>Everything your team needs, in one place.</p></div></div>
+        <div class="profile"><span class="avatar">CH</span><span><strong>Camelot House</strong><small>Restaurant workspace</small></span></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb">WORKSPACE <span>/</span> <strong id="breadcrumb">OVERVIEW</strong></div>
+        <div class="top-actions">
+          <label class="role-label" for="role">Preview as</label>
+          <select id="role" aria-label="Preview role"><option value="owner">Owner</option><option value="management">Management</option><option value="staff">Staff (Jamie)</option></select>
+          <span class="top-avatar">N</span>
+        </div>
+      </header>
+      <div class="prototype-banner"><strong>Prototype · Sample data only.</strong> Roles are a visual preview, not security. Data stays in this browser; email reminders are not connected.</div>
+      <div id="network-status" class="prototype-banner" role="status" hidden>Offline. Prototype data stays on this device and is not shared.</div>
+      <div class="content" id="content">
+        <section class="panel">
+          <h1 class="section-title">Start the local app</h1>
+          <p>The app could not load. Run <code>npm run dev</code> in the project folder, then open the local address it prints. Opening this file directly no longer works.</p>
+        </section>
+      </div>
+    </main>
+  </div>
+  <dialog id="modal">
+    <div id="modal-content"></div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

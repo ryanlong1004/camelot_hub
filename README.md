@@ -1,0 +1,38 @@
+# Camelot Management Hub
+
+A browser-only prototype for exploring the management calendar, master task list, and employee-record screens.
+
+## Run locally
+
+Install Node.js 20.19+ or 22.12+, then run:
+
+```sh
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite in a modern browser. Changes are saved in that browser's local storage; they are not shared across devices, browsers, or different URLs. Clearing browser data deletes them. Sample dates are generated on the first visit. Data previously saved when opening `index.html` directly will not automatically appear on the local server.
+
+To run the mobile and desktop browser tests, install Playwright's browser once with `npx playwright install chromium`, then run `npm test`. Run `npm run build` to check the production build.
+
+The calendar uses FullCalendar, and date calculations use date-fns. Monthly and yearly recurring dates retain the prototype's behavior: dates beyond the end of a month fall on its last day, then return to the original day when possible.
+
+## Mobile installation and offline use
+
+The production build is a progressive web app (PWA). After visiting it online and allowing the app shell to finish caching, compatible mobile browsers can install it and reopen it offline. On iPhone, use Safari's Share menu and choose **Add to Home Screen**; on Android, use the browser's install or add-to-home-screen option. Availability and behavior vary by device and browser.
+
+Run `npm run build` followed by `npm run preview` to try the production build locally. The development server does not enable offline support. For use on a phone, the app must be hosted at an address the phone can reach over HTTPS; `localhost` on a computer is not accessible as `localhost` on a phone.
+
+Only static app assets are precached. Prototype records remain in each browser's local storage, are not synchronized or backed up, and can be lost when browser data is cleared or evicted. Offline access does not make the prototype secure or enable email reminders. A new version activates after existing app tabs are closed and the app is reopened.
+
+To test the production PWA, install browsers with `npx playwright install chromium webkit` and run `npm run test:pwa`. Playwright's WebKit is not a substitute for testing on real iPhone and Android devices.
+
+## Important limitations
+
+- **Use sample data only.** The role selector is a visual preview, not authentication or access control. Anyone with access to the browser or its local storage can read all prototype data, including owner-only and private entries.
+- Calendar reminders appear in the overview when an event enters its reminder window. They are calculated while the app is open; there are no background notifications or email delivery.
+- Recurring calendar events appear automatically. A recurring task creates its next occurrence when a manager verifies the current one. Completed and verified tasks remain visible through the task status filter.
+- The staff preview represents Jamie Rivera in Servers and shows tasks assigned to Jamie, Servers, or All staff. It is not a real user account.
+- Employee records and bonus guidelines are editable examples; they are not connected to payroll or other live systems. Restaurant performance tracking is a placeholder.
+
+A real shared deployment needs server-side authentication and authorization, protected storage and backups, individual accounts, and a background reminder service with an email provider before any real employee information is entered.

@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+
+test("manifest has installable app metadata and mobile icons", async ({ page }) => {
+  await page.goto("/");
+  const manifestUrl = await page.locator('link[rel="manifest"]').getAttribute("href");
+  expect(manifestUrl).toBeTruthy();
+  const response = await page.request.get(manifestUrl);
+  expect(response.ok()).toBeTruthy();
+  const manifest = await response.json();
+  expect(manifest.name).toBe("Camelot Management Hub");
+  expect(manifest.display).toBe("standalone");
+  for (const size of ["192x192", "512x512"]) {
+    const icon = manifest.icons.find(item => item.sizes === size && item.purpose === "any");
+    expect(icon).toBeTruthy();
+    const iconResponse = await page.request.get(icon.src);
+    expect(iconResponse.ok()).toBeTruthy();
+    expect(iconResponse.headers()["content-type"]).toContain("image/png");
+  }
+  expect(manifest.icons.some(item => item.sizes === "512x512" && item.purpose === "maskable")).toBeTruthy();
+});
+
+test("app shell and local changes remain available offline without caching API responses", async ({ page, context }) => {
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.getByRole("button", { name: /New task/ }).click();
+  await page.getByLabel("Task", { exact: true }).fill("Offline sample task");
+  await page.getByLabel("Assigned to").fill("Jamie Rivera");
+  await page.getByRole("button", { name: "Add task" }).click();
+  await page.evaluate(() => fetch("/api/example-record"));
+  const apiCached = await page.evaluate(async () => Boolean(await caches.match("/api/example-record")));
+  expect(apiCached).toBeFalsy();
+
+  await context.setOffline(true);
+  await expect(page.getByRole("status").filter({ hasText: "Offline." })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "A little more organized." })).toBeVisible();
+  await page.getByRole("link", { name: /Task list/ }).click();
+  await expect(page.getByText("Offline sample task")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByRole("status").filter({ hasText: "Offline." })).toBeHidden();
+});
